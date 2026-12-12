@@ -1,0 +1,7 @@
+export const AUTH_CONSTANTS = {
+  OTP_EXPIRY_MS: 2 * 60 * 1000, // 2 minutes
+  OTP_MAX_ATTEMPTS: 5,
+  PASSWORD_MIN_LENGTH: 8,
+  LOGIN_MAX_ATTEMPTS: 5,
+  LOGIN_LOCK_MS: 15 * 60 * 1000,
+};

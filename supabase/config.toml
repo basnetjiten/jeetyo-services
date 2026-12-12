@@ -1,0 +1,59 @@
+project_id = "jeetyo"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "storage"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 15
+
+[storage]
+enabled = true
+
+[storage.buckets.kyc-documents]
+public = false
+file_size_limit = "10MiB"
+allowed_mime_types = ["image/jpeg", "image/png", "image/webp", "application/pdf"]
+
+[functions.me]
+verify_jwt = true
+
+[functions.device-register]
+verify_jwt = true
+
+[functions.fraud-score]
+verify_jwt = false
+
+[functions.postback]
+verify_jwt = false
+
+[functions.ad-reward-callback]
+verify_jwt = false
+
+[functions.playtime-sync]
+verify_jwt = true
+
+[functions.game-session-start]
+verify_jwt = true
+
+[functions.game-session-end]
+verify_jwt = true
+
+[functions.video-reward-callback]
+verify_jwt = false
+
+[functions.unity-ads-callback]
+verify_jwt = false
+
+[functions.store-order]
+verify_jwt = true
+
+[functions.store-admin]
+verify_jwt = true
+
+[functions.quest-claim]
+verify_jwt = true

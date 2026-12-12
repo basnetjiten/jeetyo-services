@@ -1,0 +1,29 @@
+# Jeetyo Services — Single-VPS Docker Compose
+networks:
+  jeetyo_net:
+    driver: bridge
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    image: jeetyo-api:latest
+    container_name: jeetyo_api
+    restart: unless-stopped
+    env_file: ./apps/api/.env
+    ports:
+      - "3000:3000"
+    networks:
+      - jeetyo_net
+
+  cron:
+    image: jeetyo-api:latest
+    container_name: jeetyo_cron
+    restart: unless-stopped
+    env_file: ./apps/api/.env
+    command: ["node", "dist/apps/cron/main"]
+    networks:
+      - jeetyo_net
+    depends_on:
+      - api

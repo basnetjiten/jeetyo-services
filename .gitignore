@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+.env
+apps/api/.env
+*.log
+.DS_Store
+supabase/.branches
+supabase/.temp
+logs/
+.env.*
+!.env.example
+.claude/settings.local.json
+*.log.gz
