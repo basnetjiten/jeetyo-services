@@ -38,7 +38,7 @@ CREATE TABLE IF NOT EXISTS public.gameplay_cooldowns (
   last_attempt_at timestamptz NOT NULL,
   next_eligible_at timestamptz NOT NULL,
   cooldown_minutes smallint NOT NULL CHECK (cooldown_minutes BETWEEN 4 AND 7),
-  PRIMARY KEY (user_id, game)
+  PRIMARY KEY (user_id)
 );
 
 ALTER TABLE public.gameplay_cooldowns ENABLE ROW LEVEL SECURITY;
@@ -131,7 +131,7 @@ BEGIN
   SELECT last_attempt_at, next_eligible_at, cooldown_minutes
     INTO v_last_attempt_at, v_next_eligible_at, v_cooldown_minutes
   FROM public.gameplay_cooldowns
-  WHERE user_id = p_user_id AND game = p_game;
+  WHERE user_id = p_user_id;
 
   SELECT EXISTS (
     SELECT 1 FROM public.bonus_chance_attempts
@@ -188,16 +188,16 @@ DECLARE
   v_now timestamptz;
   v_cooldown int;
 BEGIN
-  -- Serialize attempts per user/game, including a user's first attempt.
-  PERFORM pg_advisory_xact_lock(hashtextextended(NEW.user_id::text || ':' || v_game, 0));
+  -- One cooldown across these four games prevents switching games to bypass it.
+  PERFORM pg_advisory_xact_lock(hashtextextended(NEW.user_id::text, 0));
 
   INSERT INTO public.gameplay_cooldowns (user_id, game, last_attempt_at, next_eligible_at, cooldown_minutes)
   VALUES (NEW.user_id, v_game, clock_timestamp(), clock_timestamp(), 4)
-  ON CONFLICT (user_id, game) DO NOTHING;
+  ON CONFLICT (user_id) DO NOTHING;
 
   SELECT next_eligible_at INTO v_next
   FROM public.gameplay_cooldowns
-  WHERE user_id = NEW.user_id AND game = v_game
+  WHERE user_id = NEW.user_id
   FOR UPDATE;
 
   v_used := public.gameplay_used_today(NEW.user_id, v_game);
@@ -216,10 +216,11 @@ BEGIN
 
   v_cooldown := 4 + public.arcade_random_below(4)::int;
   UPDATE public.gameplay_cooldowns
-  SET last_attempt_at = v_now,
+  SET game = v_game,
+      last_attempt_at = v_now,
       cooldown_minutes = v_cooldown,
       next_eligible_at = v_now + make_interval(mins => v_cooldown)
-  WHERE user_id = NEW.user_id AND game = v_game;
+  WHERE user_id = NEW.user_id;
 
   RETURN NEW;
 END;
@@ -263,7 +264,7 @@ DECLARE
     20
   );
 BEGIN
-  PERFORM pg_advisory_xact_lock(hashtextextended(NEW.user_id::text || ':' || NEW.game, 0));
+  PERFORM pg_advisory_xact_lock(hashtextextended(NEW.user_id::text, 0));
   v_used := public.gameplay_used_today(NEW.user_id, NEW.game);
   IF v_used < v_free_limit THEN
     RAISE EXCEPTION 'INVALID_STATE_TRANSITION: use all ten free plays before requesting a rewarded ad';
