@@ -39,7 +39,7 @@ Send an **`Idempotency-Key`** header (a UUID per user action) on every money-mov
 | `INSUFFICIENT_BALANCE` | 402/422 | not enough coins |
 | `ALREADY_CLAIMED`, `DUPLICATE_TX`, `INVALID_STATE_TRANSITION`, `WITHDRAWAL_IN_PROGRESS`, `NOT_COMPLETED`, `NOT_STARTED`, `PHONE_IN_USE` | 409 | state conflict |
 | `MISSION_EXPIRED` | 410 | quest/mission ended |
-| `DAILY_CAP_REACHED`, `RATE_LIMITED` | 429 | try later |
+| `DAILY_CAP_REACHED`, `RATE_LIMITED`, `GAME_COOLDOWN_ACTIVE` | 429 | try later; cooldown errors include `details.remaining_wait_seconds` |
 | `KYC_REQUIRED`, `KYC_PENDING`, `KYC_REJECTED` | 403/422 | complete KYC first |
 | `OTP_INVALID`, `OTP_EXPIRED` | 400 | |
 | `INTERNAL_ERROR` | 500 | retry with the same Idempotency-Key |
@@ -68,12 +68,12 @@ Send an **`Idempotency-Key`** header (a UUID per user action) on every money-mov
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | GET / POST | `/v1/checkin` · `/v1/checkin/claim` | user | Daily check-in (7-day ladder, NPT) |
-| GET / POST | `/v1/spin` · `/v1/spin/claim` | user | Spin wheel (3/day + extra chances). Claim returns `segment_index` = 0-based position in `GET /v1/spin` `segments`; every spin earns the fixed play reward (segments are display only) |
+| GET / POST | `/v1/spin` · `/v1/spin/claim` | user | Spin wheel (10 free/day + verified rewarded-ad bonus plays). State includes remaining plays, cooldown seconds and `can_watch_rewarded_ad`; claim returns `segment_index` and updated `gameplay_state` |
 | GET / POST | `/v1/ads/rewards` | user | Rewarded-ad history / record a finished ad as `pending` (`{nonce, ad_network?}`; nonce = SSV `custom_data`). Grants nothing: the SSV callback settles it to `granted`, `capped` or `rejected`; unsettled after 1 h shows `expired` |
 | GET | `/v1/rewards` · `/v1/rewards/summary` · `/v1/rewards/:id` | user | Held rewards (`?status=unclaimed|claimed&source=&reference_id=`). Wins from check-in, spin, missions, quests, classic games, scratch, slots, three cups and tic-tac-toe are held as `unclaimed` and **never expire** |
 | POST | `/v1/rewards/:id/claim` → `/v1/rewards/:id/claim/confirm` | user | Claim with a rewarded ad: start returns `{nonce, custom_data: "claim:<nonce>"}` for SSV; only the verified SSV postback credits the wallet. Confirm (`{nonce}`) returns `claimed` or `awaiting_verification` (poll `GET /v1/rewards/:id`). Dev only: `REWARD_CLAIM_TRUST_CLIENT=true` (ignored in production) credits on confirm, since Google test ads send no SSV |
 | GET | `/v1/missions` | user | Missions + progress |
-| POST | `/v1/chances/:game/start` → `/v1/chances/:game/confirm` | user | Extra play of `spin`, `scratch`, `slots` or `cups` for today with a rewarded ad: start returns `{nonce, custom_data: "chance:<nonce>", granted_today, max_per_day}`; the verified SSV postback grants it (`app_config.bonus_chance_rules`, 20/game/day). Confirm (`{nonce, ad_network?}`) returns `granted` or `awaiting_verification`. Same dev-only `REWARD_CLAIM_TRUST_CLIENT` rule as claims |
+| POST | `/v1/chances/:game/start` → `/v1/chances/:game/confirm` | user | Explicitly requested extra play for `spin`, `scratch`, `slots` or `cups`, available only after the 10 free plays and any granted bonus plays are used. Start returns `{nonce, custom_data: "chance:<nonce>", granted_today, max_per_day}`; verified SSV grants it. Confirm returns `granted` or `awaiting_verification` |
 | POST | `/v1/missions/:id/claim` | user | Claim mission reward |
 | GET | `/v1/providers` · `/v1/offers` | user | Offerwalls and offers |
 | POST | `/v1/offers/:id/click` | user | Tracked launch URL |
@@ -91,6 +91,8 @@ Send an **`Idempotency-Key`** header (a UUID per user action) on every money-mov
 ### Arcade (free to play; every play settled server-side, responses include `wallet`)
 
 Every play earns the fixed play reward `app_config.game_ad_reward.coins_per_ad` (10), held as an unclaimed reward that only a fully watched rewarded ad credits (see `/v1/rewards/:id/claim`). Prizes, multipliers and reels are for display. `bet` / `stake` are optional and ignored (accepted so older app versions keep working). Tic-Tac-Toe: both players earn the reward when a match finishes.
+
+For **spin, scratch, slots and cups**, each user gets at least 10 free plays per Nepal day. A server-side randomized 4–7 minute cooldown applies between attempts, including ad-earned plays. Their existing GET state routes report `free_plays_remaining`, `bonus_plays_available`, `can_play`, `can_watch_rewarded_ad`, `next_eligible_at` and `cooldown_remaining_seconds`; each successful play response includes updated `gameplay_state`. The database enforces the same checks atomically. The app must show rewarded ads only after an explicit View Ads action; interstitial presentation remains client-side after a win.
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | GET | `/v1/scratch` · `/v1/scratch/odds` (public) | user | Card price, daily limit, cards left · published odds |

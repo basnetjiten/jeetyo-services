@@ -141,7 +141,7 @@ describe('ArcadeService', () => {
     expect(state).toMatchObject({
       total_rounds: 3,
       multipliers: [1.5, 2.5, 5],
-      plays_remaining: 29,
+      plays_remaining: 9,
     });
   });
 

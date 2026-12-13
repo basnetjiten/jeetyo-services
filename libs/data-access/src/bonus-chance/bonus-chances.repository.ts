@@ -34,6 +34,27 @@ export interface BonusChanceSettleResult {
   granted_today: number;
 }
 
+export interface GameplayState {
+  game: BonusChanceGame;
+  free_plays_per_day: number;
+  free_plays_used_today: number;
+  free_plays_remaining: number;
+  bonus_chances_granted_today: number;
+  bonus_plays_used_today: number;
+  bonus_plays_available: number;
+  total_plays_limit: number;
+  plays_used_today: number;
+  plays_remaining: number;
+  can_play: boolean;
+  can_watch_rewarded_ad: boolean;
+  rewarded_ad_pending: boolean;
+  last_attempt_at: string | null;
+  next_eligible_at: string | null;
+  cooldown_minutes: number | null;
+  cooldown_remaining_seconds: number;
+  server_time: string;
+}
+
 /**
  * `bonus_chance_attempts`: one extra play of a limited game per verified
  * rewarded ad. Migration 20261212160000.
@@ -67,6 +88,10 @@ export class BonusChancesRepository extends BaseRepo<BonusChanceAttemptRecord> {
       .maybeSingle();
     if (error) throw mapSupabaseError(error);
     return (data as BonusChanceAttemptRecord) ?? null;
+  }
+
+  gameplayState(userId: string, game: BonusChanceGame): Promise<GameplayState> {
+    return this.callRpc<GameplayState>('rpc_gameplay_state', { p_user_id: userId, p_game: game });
   }
 
   start(userId: string, game: BonusChanceGame): Promise<BonusChanceStartResult> {
