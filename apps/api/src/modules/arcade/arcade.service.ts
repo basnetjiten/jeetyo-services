@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { getKathmanduDate } from '@app/common/constants/economy.constants';
-import { ArcadeRepository, BonusChancesRepository } from '@app/data-access';
+import { ArcadeRepository, BonusChanceGame, BonusChancesRepository, GameplayState } from '@app/data-access';
 import {
   buildScratchGrid,
   buildSlotReels,
@@ -47,9 +47,24 @@ export class ArcadeService {
     private readonly bonusChances: BonusChancesRepository,
   ) {}
 
-  /** The daily limit plus extra plays earned with rewarded ads today (the rpc_* functions add them too). */
-  private withBonus<T extends { daily_limit: number }>(rules: T, bonus: number): T & { bonus_chances_today: number } {
-    return { ...rules, daily_limit: rules.daily_limit + bonus, bonus_chances_today: bonus };
+  /** Merge the database-authoritative play count, bonus balance and cooldown into game state. */
+  private withGameplay<T extends { daily_limit: number }>(
+    rules: T,
+    bonus: number,
+    gameplay: GameplayState | null | undefined,
+  ): T & { bonus_chances_today: number } & Partial<GameplayState> {
+    const withBonus = { ...rules, daily_limit: rules.daily_limit + bonus, bonus_chances_today: bonus };
+    if (!gameplay) return withBonus;
+    return {
+      ...withBonus,
+      ...gameplay,
+      daily_limit: gameplay.total_plays_limit,
+      bonus_chances_today: gameplay.bonus_chances_granted_today,
+    };
+  }
+
+  private gameplayState(userId: string, game: BonusChanceGame) {
+    return this.bonusChances.gameplayState(userId, game);
   }
 
   // ── Scratch ───────────────────────────────────────────────────────────────
@@ -58,22 +73,24 @@ export class ArcadeService {
     return {
       enabled: r.enabled !== false,
       card_cost: num(r.card_cost, 20),
-      daily_limit: num(r.daily_limit, 20),
+      daily_limit: Math.max(10, num(r.daily_limit, 10)),
     };
   }
 
   async scratchState(userId: string) {
-    const [base, used, prizes, bonus] = await Promise.all([
+    const [base, used, prizes, bonus, gameplay] = await Promise.all([
       this.scratchRules(),
       this.repo.countToday('scratch_plays', userId, getKathmanduDate()),
       this.repo.getScratchPrizes(),
       this.bonusChances.grantedToday(userId, 'scratch'),
+      this.gameplayState(userId, 'scratch'),
     ]);
-    const rules = this.withBonus(base, bonus);
+    const rules = this.withGameplay(base, bonus, gameplay);
+    const playsToday = gameplay?.plays_used_today ?? used;
     return {
       ...rules,
-      plays_today: used,
-      plays_remaining: Math.max(0, rules.daily_limit - used),
+      plays_today: playsToday,
+      plays_remaining: gameplay?.plays_remaining ?? Math.max(0, rules.daily_limit - playsToday),
       top_prize: prizes.reduce((max, p) => Math.max(max, p.reward_coins), 0),
     };
   }
@@ -102,8 +119,15 @@ export class ArcadeService {
 
   async buyScratch(userId: string) {
     const result = await this.repo.buyScratch(userId);
-    const prizes = await this.repo.getScratchPrizes();
-    return { ...result, grid: buildScratchGrid(result.symbol, prizes, this.rand) };
+    const [prizes, gameplayState] = await Promise.all([
+      this.repo.getScratchPrizes(),
+      this.gameplayState(userId, 'scratch'),
+    ]);
+    return {
+      ...result,
+      grid: buildScratchGrid(result.symbol, prizes, this.rand),
+      ...(gameplayState ? { gameplay_state: gameplayState } : {}),
+    };
   }
 
   // ── Slots ─────────────────────────────────────────────────────────────────
@@ -116,7 +140,7 @@ export class ArcadeService {
       default_bet: bet_options.includes(num(r.default_bet, -1))
         ? num(r.default_bet, -1)
         : bet_options[0],
-      daily_limit: num(r.daily_limit, 100),
+      daily_limit: Math.max(10, num(r.daily_limit, 10)),
     };
   }
 
@@ -127,18 +151,20 @@ export class ArcadeService {
   }
 
   async slotsState(userId: string) {
-    const [base, used, table, symbols, bonus] = await Promise.all([
+    const [base, used, table, symbols, bonus, gameplay] = await Promise.all([
       this.slotRules(),
       this.repo.countToday('slot_spins', userId, getKathmanduDate()),
       this.repo.getSlotPaytable(),
       this.slotSymbols(),
       this.bonusChances.grantedToday(userId, 'slots'),
+      this.gameplayState(userId, 'slots'),
     ]);
-    const rules = this.withBonus(base, bonus);
+    const rules = this.withGameplay(base, bonus, gameplay);
+    const playsUsed = gameplay?.plays_used_today ?? used;
     return {
       ...rules,
-      spins_today: used,
-      spins_remaining: Math.max(0, rules.daily_limit - used),
+      spins_today: playsUsed,
+      spins_remaining: gameplay?.plays_remaining ?? Math.max(0, rules.daily_limit - playsUsed),
       symbols,
       paytable: table
         .filter((r) => r.symbol && r.multiplier > 0)
@@ -179,7 +205,12 @@ export class ArcadeService {
       this.repo.spinSlots(userId, bet),
       this.slotSymbols(),
     ]);
-    return { ...result, reels: buildSlotReels(result, symbols, this.rand) };
+    const gameplayState = await this.gameplayState(userId, 'slots');
+    return {
+      ...result,
+      reels: buildSlotReels(result, symbols, this.rand),
+      ...(gameplayState ? { gameplay_state: gameplayState } : {}),
+    };
   }
 
   // ── Three Cups ────────────────────────────────────────────────────────────
@@ -202,31 +233,35 @@ export class ArcadeService {
       default_bet: bet_options.includes(num(r.default_bet, -1))
         ? num(r.default_bet, -1)
         : bet_options[0],
-      daily_limit: num(r.daily_limit, 30),
+      daily_limit: Math.max(10, num(r.daily_limit, 10)),
       multipliers,
       rounds,
     };
   }
 
   async cupsState(userId: string) {
-    const [base, used, bonus] = await Promise.all([
+    const [base, used, bonus, gameplay] = await Promise.all([
       this.cupsRules(),
       this.repo.countToday('cups_sessions', userId, getKathmanduDate()),
       this.bonusChances.grantedToday(userId, 'cups'),
+      this.gameplayState(userId, 'cups'),
     ]);
-    const rules = this.withBonus(base, bonus);
+    const rules = this.withGameplay(base, bonus, gameplay);
     const { rounds, ...publicRules } = rules;
+    const playsUsed = gameplay?.plays_used_today ?? used;
     return {
       ...publicRules,
       total_rounds: rounds.length,
-      plays_today: used,
-      plays_remaining: Math.max(0, rules.daily_limit - used),
+      plays_today: playsUsed,
+      plays_remaining: gameplay?.plays_remaining ?? Math.max(0, rules.daily_limit - playsUsed),
     };
   }
 
   async startCups(userId: string, bet: number) {
     const rules = await this.cupsRules();
-    return this.repo.startCups(userId, bet, generateCupsRounds(rules.rounds, this.rand));
+    const result = await this.repo.startCups(userId, bet, generateCupsRounds(rules.rounds, this.rand));
+    const gameplayState = await this.gameplayState(userId, 'cups');
+    return { ...result, ...(gameplayState ? { gameplay_state: gameplayState } : {}) };
   }
 
   pickCup(userId: string, sessionId: string, cup: number) {

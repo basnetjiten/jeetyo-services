@@ -13,6 +13,7 @@ export enum ErrorCode {
   ALREADY_CLAIMED = 'ALREADY_CLAIMED',
   RATE_LIMITED = 'RATE_LIMITED',
   DAILY_CAP_REACHED = 'DAILY_CAP_REACHED',
+  GAME_COOLDOWN_ACTIVE = 'GAME_COOLDOWN_ACTIVE',
   INVALID_STATE_TRANSITION = 'INVALID_STATE_TRANSITION',
   DUPLICATE_TX = 'DUPLICATE_TX',
   IDEMPOTENCY_KEY_REUSED = 'IDEMPOTENCY_KEY_REUSED',
@@ -105,6 +106,11 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorCatalogEntry> = {
     status: HttpStatus.TOO_MANY_REQUESTS,
     message: 'Daily limit reached. Come back tomorrow (NPT).',
     messageNe: 'दैनिक सीमा पूरा भयो। भोलि फेरि प्रयास गर्नुहोस्।',
+  },
+  [ErrorCode.GAME_COOLDOWN_ACTIVE]: {
+    status: HttpStatus.TOO_MANY_REQUESTS,
+    message: 'Your next game play is not ready yet. Wait for the remaining time.',
+    messageNe: 'अर्को खेल्ने समय भएको छैन। कृपया बाँकी समय पर्खनुहोस्।',
   },
   [ErrorCode.INVALID_STATE_TRANSITION]: {
     status: HttpStatus.CONFLICT,

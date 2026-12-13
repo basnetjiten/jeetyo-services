@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { BonusChancesRepository, SpinRepository, SpinSegmentRecord } from '@app/data-access';
+import { BonusChancesRepository, GameplayState, SpinRepository, SpinSegmentRecord } from '@app/data-access';
 import { COINS_PER_NPR } from '@app/common/constants/economy.constants';
 
 export interface SpinOddsRow {
@@ -62,6 +62,7 @@ export interface SpinClaimResponse {
   segment_label: string;
   coins_awarded: number;
   spins_remaining: number;
+  gameplay_state?: GameplayState;
   wallet: {
     balance_cached: number;
     locked_balance: number;
@@ -80,24 +81,26 @@ export class SpinService {
     configService: ConfigService,
     private readonly bonusChances: BonusChancesRepository,
   ) {
-    this.fallbackDailyLimit = Number(configService.get<number>('SPIN_DAILY_LIMIT') || 3);
+    this.fallbackDailyLimit = Math.max(10, Number(configService.get<number>('SPIN_DAILY_LIMIT') || 10));
   }
 
   async getState(userId: string) {
-    const [segments, usedToday, baseLimit, bonus] = await Promise.all([
+    const [segments, usedToday, configuredLimit, bonus, gameplay] = await Promise.all([
       this.spinRepo.getActiveSegments(),
       this.spinRepo.getSpinsUsedToday(userId),
       this.spinRepo.getDailyLimit(this.fallbackDailyLimit),
       this.bonusChances.grantedToday(userId, 'spin'),
+      this.bonusChances.gameplayState(userId, 'spin'),
     ]);
-    // Extra spins earned with rewarded ads today count like the daily ones (rpc_claim_spin_v2 adds them too).
-    const dailyLimit = baseLimit + bonus;
+    const dailyLimit = gameplay?.total_plays_limit ?? Math.max(10, configuredLimit) + bonus;
+    const playsUsed = gameplay?.plays_used_today ?? usedToday;
 
     return {
+      ...(gameplay ?? {}),
       daily_limit: dailyLimit,
-      bonus_chances_today: bonus,
-      spins_used_today: usedToday,
-      spins_remaining: Math.max(0, dailyLimit - usedToday),
+      bonus_chances_today: gameplay?.bonus_chances_granted_today ?? bonus,
+      spins_used_today: playsUsed,
+      spins_remaining: gameplay?.plays_remaining ?? Math.max(0, dailyLimit - playsUsed),
       segments,
     };
   }
@@ -107,8 +110,9 @@ export class SpinService {
   }
 
   async claim(userId: string): Promise<SpinClaimResponse> {
-    // Server-side weighted RNG is now handled in the RPC (rpc_claim_spin_v2)
-    // Client only receives the result and animates
-    return this.spinRepo.claimSpin(userId, this.fallbackDailyLimit);
+    // The database trigger validates and records the attempt in the same transaction as the spin.
+    const result = await this.spinRepo.claimSpin(userId, this.fallbackDailyLimit);
+    const gameplayState = await this.bonusChances.gameplayState(userId, 'spin');
+    return gameplayState ? { ...result, gameplay_state: gameplayState } : result;
   }
 }

@@ -18,6 +18,7 @@ describe('SpinService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    bonusChances.gameplayState.mockResolvedValue(undefined);
     service = new SpinService(spinRepo as any, configService, bonusChances as any);
   });
 
@@ -48,15 +49,15 @@ describe('SpinService', () => {
       const result = await service.getState('user-1');
 
       expect(result).toEqual({
-        daily_limit: 3,
+        daily_limit: 10,
         bonus_chances_today: 0,
         spins_used_today: 1,
-        spins_remaining: 2,
+        spins_remaining: 9,
         segments,
       });
       expect(spinRepo.getActiveSegments).toHaveBeenCalled();
       expect(spinRepo.getSpinsUsedToday).toHaveBeenCalledWith('user-1');
-      expect(spinRepo.getDailyLimit).toHaveBeenCalledWith(3);
+      expect(spinRepo.getDailyLimit).toHaveBeenCalledWith(10);
     });
 
     it('adds extra spins earned with rewarded ads today', async () => {
@@ -68,7 +69,7 @@ describe('SpinService', () => {
       const result = await service.getState('user-1');
 
       expect(bonusChances.grantedToday).toHaveBeenCalledWith('user-1', 'spin');
-      expect(result).toMatchObject({ daily_limit: 7, bonus_chances_today: 2, spins_remaining: 2 });
+      expect(result).toMatchObject({ daily_limit: 12, bonus_chances_today: 2, spins_remaining: 7 });
     });
 
     it('returns backend-authoritative cooldown and free/bonus play eligibility', async () => {
@@ -96,8 +97,8 @@ describe('SpinService', () => {
       spinRepo.getDailyLimit.mockResolvedValue(5);
 
       const result = await service.getState('user-1');
-      expect(result.daily_limit).toBe(5);
-      expect(result.spins_remaining).toBe(1);
+      expect(result.daily_limit).toBe(10);
+      expect(result.spins_remaining).toBe(6);
     });
   });
 
@@ -121,7 +122,7 @@ describe('SpinService', () => {
 
       expect(result).toEqual(mockResponse);
       // Server-side RNG: repository called with just userId and dailyLimit
-      expect(spinRepo.claimSpin).toHaveBeenCalledWith('user-1', 3);
+      expect(spinRepo.claimSpin).toHaveBeenCalledWith('user-1', 10);
     });
 
     it('uses default daily limit of 3 when config not set', async () => {
@@ -137,7 +138,7 @@ describe('SpinService', () => {
 
       await serviceNoLimit.claim('user-1');
 
-      expect(spinRepo.claimSpin).toHaveBeenCalledWith('user-1', 3);
+      expect(spinRepo.claimSpin).toHaveBeenCalledWith('user-1', 10);
     });
 
     it('propagates DAILY_CAP_REACHED error from repository', async () => {
