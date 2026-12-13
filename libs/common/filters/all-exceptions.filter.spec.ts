@@ -4,10 +4,10 @@ import { AppException } from '../exceptions/app.exception';
 import { AllExceptionsFilter } from './all-exceptions.filter';
 
 describe('AllExceptionsFilter', () => {
-  const createHost = () => {
+  const createHost = (headers: Record<string, string> = {}) => {
     const json = jest.fn();
     const status = jest.fn().mockReturnValue({ json });
-    const req = { requestId: 'req-123' };
+    const req = { requestId: 'req-123', headers };
     const host = {
       switchToHttp: () => ({
         getResponse: () => ({ status }),
@@ -55,5 +55,18 @@ describe('AllExceptionsFilter', () => {
         }),
       }),
     );
+  });
+
+  it('adds a top-level Message in the language the client asks for', () => {
+    const filter = new AllExceptionsFilter();
+    const en = createHost({ 'accept-language': 'en-US' });
+    filter.catch(new AppException(ErrorCode.INSUFFICIENT_BALANCE, 'Not enough coins'), en.host);
+    expect(en.json.mock.calls[0][0].Message).toBe('Not enough coins');
+
+    const ne = createHost({ 'accept-language': 'ne' });
+    filter.catch(new AppException(ErrorCode.INSUFFICIENT_BALANCE, 'Not enough coins'), ne.host);
+    const body = ne.json.mock.calls[0][0];
+    expect(body.Message).toBe(body.error.message_ne);
+    expect(body.Message).not.toBe('Not enough coins');
   });
 });

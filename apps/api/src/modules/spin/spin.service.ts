@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { SpinRepository, SpinSegmentRecord } from '@app/data-access';
+import { BonusChancesRepository, SpinRepository, SpinSegmentRecord } from '@app/data-access';
 import { COINS_PER_NPR } from '@app/common/constants/economy.constants';
 
 export interface SpinOddsRow {
@@ -78,19 +78,24 @@ export class SpinService {
   constructor(
     private readonly spinRepo: SpinRepository,
     configService: ConfigService,
+    private readonly bonusChances: BonusChancesRepository,
   ) {
     this.fallbackDailyLimit = Number(configService.get<number>('SPIN_DAILY_LIMIT') || 3);
   }
 
   async getState(userId: string) {
-    const [segments, usedToday, dailyLimit] = await Promise.all([
+    const [segments, usedToday, baseLimit, bonus] = await Promise.all([
       this.spinRepo.getActiveSegments(),
       this.spinRepo.getSpinsUsedToday(userId),
       this.spinRepo.getDailyLimit(this.fallbackDailyLimit),
+      this.bonusChances.grantedToday(userId, 'spin'),
     ]);
+    // Extra spins earned with rewarded ads today count like the daily ones (rpc_claim_spin_v2 adds them too).
+    const dailyLimit = baseLimit + bonus;
 
     return {
       daily_limit: dailyLimit,
+      bonus_chances_today: bonus,
       spins_used_today: usedToday,
       spins_remaining: Math.max(0, dailyLimit - usedToday),
       segments,

@@ -4,13 +4,16 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  MessageEvent,
   Param,
   ParseUUIDPipe,
   Post,
   Query,
+  Sse,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { AuthenticatedUser, BasePaginationParams, CurrentUser } from '@app/common';
+import { Observable } from 'rxjs';
+import { AuthenticatedUser, BasePaginationParams, CurrentUser, SkipEnvelope } from '@app/common';
 import {
   ListNotificationsQueryDto,
   RegisterPushTokenDto,
@@ -33,6 +36,13 @@ export class NotificationsController {
     @Query() query: ListNotificationsQueryDto,
   ) {
     return this.notificationsService.list(user.id, user.locale, pageMeta, query.unread_only);
+  }
+
+  @Sse('stream')
+  @SkipEnvelope()
+  @ApiOperation({ summary: 'Server-Sent Events: each new notification (localized) as it arrives' })
+  stream(@CurrentUser() user: AuthenticatedUser): Observable<MessageEvent> {
+    return this.notificationsService.stream(user.id, user.locale);
   }
 
   @Post('read-all')

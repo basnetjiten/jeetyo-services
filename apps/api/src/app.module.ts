@@ -17,6 +17,8 @@ import { SupabaseModule } from '@app/supabase';
 import { LoggerModule, RequestLoggerMiddleware } from '@app/winston-logger';
 import { AdRewardsModule } from './modules/ad-rewards/ad-rewards.module';
 import { RewardsModule } from './modules/rewards/rewards.module';
+import { ChancesModule } from './modules/chances/chances.module';
+import { AdConsentModule } from './modules/ad-consent/ad-consent.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { ArcadeModule } from './modules/arcade/arcade.module';
 import { AuthModule } from './modules/auth/auth.module';
@@ -61,6 +63,8 @@ import { ConfigProvider } from './providers/config.provider';
     CheckinModule,
     AdRewardsModule,
     RewardsModule,
+    ChancesModule,
+    AdConsentModule,
     SpinModule,
     MissionsModule,
     ProvidersModule,

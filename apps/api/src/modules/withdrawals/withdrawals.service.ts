@@ -90,6 +90,9 @@ export class WithdrawalsService {
       rates,
       methods: curMethods,
       methods_available: linked,
+      // Withdrawals take the whole balance; the smallest tier is the minimum.
+      minimum_coins: minimumCoins(config.tiers, cur),
+      withdraw_all_amount: coinsToCurrency(available, rates[cur]),
       tiers: config.tiers
         .filter((t) => (t.currency ?? 'NPR') === cur)
         .map((t) => ({
@@ -129,7 +132,8 @@ export class WithdrawalsService {
   async requestWithdrawal(
     userId: string,
     method: WithdrawalMethod,
-    coins: number,
+    /** `null` = the whole available balance. */
+    coins: number | null,
     idempotencyKey?: string,
   ) {
     const res = await this.withdrawalsRepo.request({ userId, method, coins, idempotencyKey });
@@ -159,4 +163,10 @@ export class WithdrawalsService {
       },
     };
   }
+}
+
+/** Smallest tier of [currency] (the minimum withdrawal); 0 when none is configured. */
+export function minimumCoins(tiers: { coins: number | string; currency?: string }[], currency: string): number {
+  const amounts = tiers.filter((t) => (t.currency ?? 'NPR') === currency).map((t) => Number(t.coins));
+  return amounts.length ? Math.min(...amounts) : 0;
 }

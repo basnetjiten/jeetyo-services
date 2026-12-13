@@ -64,9 +64,9 @@ export class ArcadeController {
   @HttpCode(HttpStatus.OK)
   @Idempotent()
   @ApiHeader({ name: 'Idempotency-Key', required: false })
-  @ApiOperation({ summary: 'Pay the bet and spin (server RNG); returns the 5×3 reels to land on' })
+  @ApiOperation({ summary: 'Free spin (server RNG); returns the 5×3 reels to land on. Earns the fixed play reward, held until its rewarded ad is watched' })
   spinSlots(@CurrentUser() user: AuthenticatedUser, @Body() dto: BetDto) {
-    return this.arcade.spinSlots(user.id, dto.bet);
+    return this.arcade.spinSlots(user.id, dto.bet ?? 0);
   }
 
   // ── Three Cups ────────────────────────────────────────────────────────────
@@ -80,9 +80,9 @@ export class ArcadeController {
   @HttpCode(HttpStatus.OK)
   @Idempotent()
   @ApiHeader({ name: 'Idempotency-Key', required: false })
-  @ApiOperation({ summary: 'Pay the bet and get round 1 (start cup + shuffle to animate)' })
+  @ApiOperation({ summary: 'Start a free game and get round 1 (start cup + shuffle to animate). Earns the fixed play reward, held until its rewarded ad is watched' })
   startCups(@CurrentUser() user: AuthenticatedUser, @Body() dto: BetDto) {
-    return this.arcade.startCups(user.id, dto.bet);
+    return this.arcade.startCups(user.id, dto.bet ?? 0);
   }
 
   @Post('cups/:id/pick')

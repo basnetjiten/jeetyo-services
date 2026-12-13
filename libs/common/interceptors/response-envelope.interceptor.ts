@@ -35,9 +35,13 @@ export class ResponseEnvelopeInterceptor<T> implements NestInterceptor<T, ApiEnv
     }
 
     const req = context.switchToHttp().getRequest<{ requestId?: string }>();
+    const res = context.switchToHttp().getResponse<{ statusCode?: number; status?: (code: number) => unknown }>();
 
     return next.handle().pipe(
       map((data) => {
+        // Every success is 200 with the envelope body (Nest answers POST with
+        // 201 by default); clients check `success`, not the status code.
+        normalizeSuccessStatus(res);
         if (
           data &&
           typeof data === 'object' &&
@@ -59,5 +63,13 @@ export class ResponseEnvelopeInterceptor<T> implements NestInterceptor<T, ApiEnv
         };
       }),
     );
+  }
+}
+
+/** Sets any 2xx status (201 Created, 202, 204) to 200. */
+export function normalizeSuccessStatus(res: { statusCode?: number; status?: (code: number) => unknown } | undefined): void {
+  const code = res?.statusCode;
+  if (code !== undefined && code !== 200 && code >= 200 && code < 300) {
+    res?.status?.(200);
   }
 }

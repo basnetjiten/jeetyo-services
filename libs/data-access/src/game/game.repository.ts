@@ -199,12 +199,17 @@ export class GamesRepository extends BaseRepo<GameRecord> {
   }
 
   /** rpc_game_session_end: coins = duration × coins_per_minute (held until claimed with an ad). */
-  endSession(userId: string, sessionId: string, durationSeconds: number): Promise<Record<string, unknown>> {
+  endSession(
+    userId: string,
+    sessionId: string,
+    durationSeconds: number,
+    adImpressions = 0,
+  ): Promise<Record<string, unknown>> {
     return this.callRpc('rpc_game_session_end', {
       p_user_id: userId,
       p_session_id: sessionId,
       p_duration_seconds: durationSeconds,
-      p_ad_impressions: 0,
+      p_ad_impressions: adImpressions,
     });
   }
 

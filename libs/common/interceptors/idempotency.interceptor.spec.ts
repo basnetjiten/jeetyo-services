@@ -66,7 +66,7 @@ describe('IdempotencyInterceptor', () => {
 
     expect(result).toEqual(cachedEnvelope);
     expect(handler.handle).not.toHaveBeenCalled();
-    expect(status).toHaveBeenCalledWith(201);
+    expect(status).toHaveBeenCalledWith(200);
     expect(setHeader).toHaveBeenCalledWith('Idempotent-Replayed', 'true');
   });
 

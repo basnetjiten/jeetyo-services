@@ -63,6 +63,9 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     res.status(status).json({
       success: false,
+      // Simplex (the Flutter app's network layer) shows `Message`, in the
+      // language the app asks for with Accept-Language (en / ne).
+      Message: prefersNepali(req) ? messageNe : message,
       data: null,
       error: {
         code,
@@ -76,4 +79,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
       },
     });
   }
+}
+
+/** True when the request's Accept-Language puts Nepali first. */
+export function prefersNepali(req: { headers?: Record<string, unknown> } | undefined): boolean {
+  const header = req?.headers?.['accept-language'];
+  const value = Array.isArray(header) ? String(header[0] ?? '') : String(header ?? '');
+  return value.trim().toLowerCase().startsWith('ne');
 }

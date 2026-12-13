@@ -2,6 +2,8 @@ import { Global, Module } from '@nestjs/common';
 import { AccountRepository } from './account';
 import { AdRewardClaimsRepository } from './ad-reward';
 import { ArcadeRepository } from './arcade';
+import { BonusChancesRepository } from './bonus-chance';
+import { AdConsentsRepository } from './ad-consent';
 import { AdminRepository, AuditLogRepository, PostbackEventRepository } from './admin';
 import { CheckinRepository } from './checkin';
 import { FraudRepository } from './fraud';
@@ -28,6 +30,8 @@ const REPOSITORIES = [
   DataAccessService,
   AdRewardClaimsRepository,
   PendingRewardsRepository,
+  BonusChancesRepository,
+  AdConsentsRepository,
   UsersRepository,
   UserTokenRepository,
   OtpRequestRepository,

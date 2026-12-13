@@ -7,9 +7,8 @@ import { toRewardView } from '../rewards/rewards.service';
 import { StartGameSessionDto } from './games.dto';
 
 /**
- * Games catalog + history. Sessions are started/ended through the Edge Functions
- * game-session-start / game-session-end (server-side crediting); the Gamezop SDK is
- * stubbed — the app loads game_url in a WebView/iframe.
+ * Games catalog, sessions and history (server-side crediting). The Gamezop SDK
+ * is stubbed — the app loads game_url in a WebView/iframe.
  */
 @Injectable()
 export class GamesService {
@@ -25,8 +24,8 @@ export class GamesService {
   }
 
   /** Ends a session; coins earned are held: `pending_reward` is what the Claim button claims. */
-  async endSession(userId: string, sessionId: string, durationSeconds: number) {
-    const out = await this.gamesRepo.endSession(userId, sessionId, durationSeconds);
+  async endSession(userId: string, sessionId: string, durationSeconds: number, adImpressions = 0) {
+    const out = await this.gamesRepo.endSession(userId, sessionId, durationSeconds, adImpressions);
     const page = await this.rewardsRepo.listForUser(
       userId,
       { source: 'game', referenceId: sessionId },

@@ -27,3 +27,5 @@ export * from './ops';
 export * from './arcade';
 export * from './ad-reward';
 export * from './reward-claim';
+export * from './bonus-chance';
+export * from './ad-consent';

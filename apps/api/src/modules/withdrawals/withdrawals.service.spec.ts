@@ -209,6 +209,28 @@ describe('WithdrawalsService', () => {
     expect(res.withdrawal).not.toHaveProperty('fraud_score_snapshot');
   });
 
+  it('request with no amount withdraws the whole balance (resolved in SQL)', async () => {
+    withdrawalsRepo.request.mockResolvedValue({
+      withdrawal: baseWithdrawal,
+      wallet: { balance_cached: 0, locked_balance: 7300 },
+    });
+    const res = await service.requestWithdrawal('u-1', 'paypal', null, 'idem-2');
+    expect(withdrawalsRepo.request).toHaveBeenCalledWith({
+      userId: 'u-1',
+      method: 'paypal',
+      coins: null,
+      idempotencyKey: 'idem-2',
+    });
+    expect(res.wallet).toEqual({ available_coins: 0, locked_coins: 7300 });
+  });
+
+  it('options: minimum is the smallest tier of the currency', async () => {
+    kycRepo.getProfile.mockResolvedValue(null);
+    withdrawalsRepo.findOpenForUser.mockResolvedValue(null);
+    const res = await service.getOptions('u-1');
+    expect(res.minimum_coins).toBe(5000);
+  });
+
   it('cancel checks ownership first, then runs the cancel transition', async () => {
     withdrawalsRepo.findByIdForUser.mockResolvedValue(baseWithdrawal);
     withdrawalsRepo.transition.mockResolvedValue({

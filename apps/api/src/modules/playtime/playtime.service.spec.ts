@@ -1,7 +1,7 @@
 import { PlaytimeService } from './playtime.service';
 
 describe('PlaytimeService', () => {
-  const playtimeRepo = { summary: jest.fn(), listSessions: jest.fn() };
+  const playtimeRepo = { summary: jest.fn(), listSessions: jest.fn(), sync: jest.fn() };
   let service: PlaytimeService;
 
   beforeEach(() => {
@@ -22,5 +22,20 @@ describe('PlaytimeService', () => {
       { limit: 10, skip: 0 },
       { userId: 'u1' },
     );
+  });
+
+  it('syncs sessions with the custom source by default and only whitelisted fields', async () => {
+    const session = {
+      package_name: 'com.game',
+      minutes: 5,
+      started_at: '2026-12-13T10:00:00Z',
+      ended_at: '2026-12-13T10:05:00Z',
+    };
+    await service.sync('u1', { sessions: [{ ...session, extra: 'x' } as any] });
+    expect(playtimeRepo.sync).toHaveBeenCalledWith('u1', {
+      source: 'custom',
+      device: {},
+      sessions: [{ ...session, interaction_count: undefined, idle_minutes: undefined }],
+    });
   });
 });

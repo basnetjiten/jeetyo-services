@@ -68,18 +68,19 @@ Send an **`Idempotency-Key`** header (a UUID per user action) on every money-mov
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | GET / POST | `/v1/checkin` · `/v1/checkin/claim` | user | Daily check-in (7-day ladder, NPT) |
-| GET / POST | `/v1/spin` · `/v1/spin/claim` | user | Spin wheel (3/day). Claim returns `segment_index` = 0-based position in `GET /v1/spin` `segments` |
+| GET / POST | `/v1/spin` · `/v1/spin/claim` | user | Spin wheel (3/day + extra chances). Claim returns `segment_index` = 0-based position in `GET /v1/spin` `segments`; every spin earns the fixed play reward (segments are display only) |
 | GET / POST | `/v1/ads/rewards` | user | Rewarded-ad history / record a finished ad as `pending` (`{nonce, ad_network?}`; nonce = SSV `custom_data`). Grants nothing: the SSV callback settles it to `granted`, `capped` or `rejected`; unsettled after 1 h shows `expired` |
 | GET | `/v1/rewards` · `/v1/rewards/summary` · `/v1/rewards/:id` | user | Held rewards (`?status=unclaimed|claimed&source=&reference_id=`). Wins from check-in, spin, missions, quests, classic games, scratch, slots, three cups and tic-tac-toe are held as `unclaimed` and **never expire** |
 | POST | `/v1/rewards/:id/claim` → `/v1/rewards/:id/claim/confirm` | user | Claim with a rewarded ad: start returns `{nonce, custom_data: "claim:<nonce>"}` for SSV; only the verified SSV postback credits the wallet. Confirm (`{nonce}`) returns `claimed` or `awaiting_verification` (poll `GET /v1/rewards/:id`). Dev only: `REWARD_CLAIM_TRUST_CLIENT=true` (ignored in production) credits on confirm, since Google test ads send no SSV |
 | GET | `/v1/missions` | user | Missions + progress |
+| POST | `/v1/chances/:game/start` → `/v1/chances/:game/confirm` | user | Extra play of `spin`, `scratch`, `slots` or `cups` for today with a rewarded ad: start returns `{nonce, custom_data: "chance:<nonce>", granted_today, max_per_day}`; the verified SSV postback grants it (`app_config.bonus_chance_rules`, 20/game/day). Confirm (`{nonce, ad_network?}`) returns `granted` or `awaiting_verification`. Same dev-only `REWARD_CLAIM_TRUST_CLIENT` rule as claims |
 | POST | `/v1/missions/:id/claim` | user | Claim mission reward |
 | GET | `/v1/providers` · `/v1/offers` | user | Offerwalls and offers |
 | POST | `/v1/offers/:id/click` | user | Tracked launch URL |
 | GET | `/v1/playtime/summary` · `/v1/playtime/sessions` | user | Android PlayTime |
 | GET | `/v1/games` · `/v1/games/sessions` | user | Game catalog and history |
 | GET | `/v1/games/builtin` | user | In-app classic games (crossword, word_search, trivia_quiz, sudoku, memory_match, game_2048) and their catalog ids. Excluded from `/v1/games` |
-| POST | `/v1/games/sessions` · `/v1/games/sessions/:id/end` | user | Start (`{game_code}` or `{game_id}`) / end (`{duration_seconds}`) a game session. Coins (duration × coins_per_minute, daily cap) are **held**: the end response carries `pending_reward` to claim |
+| POST | `/v1/games/sessions` · `/v1/games/sessions/:id/end` | user | Start (`{game_code}` or `{game_id}`) / end (`{duration_seconds}`) a game session. Coins are **held**: in-app classic games (provider `jeetyo`) earn the fixed play reward per finished session, partner games duration × coins_per_minute (daily cap for both). The end response carries `pending_reward` to claim |
 | GET | `/v1/videos/sessions` | user | Video reward history |
 | GET | `/v1/quests` | user | Quest chains + step progress |
 | POST | `/v1/quests/:id/claim` | user | Claim quest |
@@ -87,18 +88,20 @@ Send an **`Idempotency-Key`** header (a UUID per user action) on every money-mov
 | POST | `/v1/referrals/apply` | user | `{code}` — apply a friend's code once |
 | GET | `/v1/referrals/stats` | user | My code, counts, commission |
 
-### Arcade (paid with earned coins; every play settled server-side, responses include `wallet`)
+### Arcade (free to play; every play settled server-side, responses include `wallet`)
+
+Every play earns the fixed play reward `app_config.game_ad_reward.coins_per_ad` (10), held as an unclaimed reward that only a fully watched rewarded ad credits (see `/v1/rewards/:id/claim`). Prizes, multipliers and reels are for display. `bet` / `stake` are optional and ignored (accepted so older app versions keep working). Tic-Tac-Toe: both players earn the reward when a match finishes.
 | Method | Path | Access | Purpose |
 |---|---|---|---|
 | GET | `/v1/scratch` · `/v1/scratch/odds` (public) | user | Card price, daily limit, cards left · published odds |
-| POST | `/v1/scratch/buy` | user, Idempotency-Key | Pay `card_cost`, draw prize → `{prize_label, symbol, reward_coins, grid[9], wallet}` |
+| POST | `/v1/scratch/buy` | user, Idempotency-Key | Free card (`card_cost` 0), draw symbol → `{prize_label, symbol, reward_coins, grid[9], wallet}` |
 | GET | `/v1/slots` · `/v1/slots/odds` (public) | user | Bet options, paytable, spins left · odds + RTP |
-| POST | `/v1/slots/spin` | user, Idempotency-Key | `{bet}` → `{outcome_label, multiplier, payout_coins, reels[5][3], wallet}` (row 1 = payline) |
+| POST | `/v1/slots/spin` | user, Idempotency-Key | `{}` → `{outcome_label, multiplier, payout_coins, reels[5][3], wallet}` (row 1 = payline; `payout_coins` = play reward, held) |
 | GET | `/v1/cups` | user | Bet options, multiplier ladder, games left |
-| POST | `/v1/cups/start` | user, Idempotency-Key | `{bet}` → round 1 `{session_id, start_cup, swaps[[a,b]], swap_ms, multipliers}` |
+| POST | `/v1/cups/start` | user, Idempotency-Key | `{}` → round 1 `{session_id, start_cup, swaps[[a,b]], swap_ms, multipliers}` (play reward held at start) |
 | POST | `/v1/cups/:id/pick` · `/next` · `/cashout` | user | `{cup}` 0–2 → `{correct, pearl_cup, banked_coins, next_coins}` · next round · collect |
 | GET | `/v1/ttt` | user | Stake options, turn timer, `current_match` (resume) |
-| POST | `/v1/ttt/quick-match` · `/v1/ttt/private` · `/v1/ttt/join` | user, Idempotency-Key | `{stake}` / `{stake}` / `{code}` → match (pays the stake) |
+| POST | `/v1/ttt/quick-match` · `/v1/ttt/private` · `/v1/ttt/join` | user, Idempotency-Key | `{}` / `{}` / `{code}` → match (free) |
 | GET | `/v1/ttt/matches` · `/v1/ttt/matches/:id` | user | History · match state (settles missed turn deadline) |
 | POST | `/v1/ttt/matches/:id/move` · `/cancel` · `/forfeit` | user | `{cell, move_no}` · refund a waiting match · resign |
 
@@ -109,10 +112,11 @@ Live board: Supabase Realtime `postgres_changes` UPDATE on `public.ttt_matches` 
 |---|---|---|---|
 | GET | `/v1/wallet` · `/v1/wallet/summary` | user | Balance, locked, lifetime |
 | GET | `/v1/wallet/transactions` · `/:id` | user | Append-only ledger |
-| GET | `/v1/withdrawals/options?currency=` | user | Tiers (coins + payout `amount`), methods, blockers for one currency (default: user setting). NPR 100 coins = Rs 1 (eSewa/Khalti/bank), USD 20,000 coins = $1 (PayPal), INR 200 coins = ₹1 (UPI); rates in `app_config.coin_rate.currencies` |
-| POST | `/v1/withdrawals` | user | `{method, coins_amount}`; locks coins; Idempotency-Key |
+| GET | `/v1/withdrawals/options?currency=` | user | For one currency (default: user setting): methods (NPR eSewa/Khalti/bank, USD PayPal, INR UPI), tiers (bonus thresholds), blockers, `minimum_coins` (smallest tier) and `withdraw_all_amount` (the whole balance in that currency). Rates in `app_config.coin_rate.currencies` (currently 100 coins = 1 unit for all three) |
+| POST | `/v1/withdrawals` | user | `{method, withdraw_all: true}` withdraws the whole balance (read under the wallet lock); `coins_amount` is still accepted. Below `minimum_coins` → `INSUFFICIENT_BALANCE`. Bonus from the largest tier reached; locks coins; Idempotency-Key |
 | GET | `/v1/withdrawals` · `/:id` | user | History + status timeline |
 | POST | `/v1/withdrawals/:id/cancel` | user | Cancel while requested / under review |
+| GET · PUT | `/v1/me/ad-consent` | user | Ads & tracking permission asked once after sign-in. GET → `{decided, ads_personalization, tracking, consent_version, decided_at}`. PUT `{ads_personalization: allowed\|denied, tracking: allowed\|denied\|restricted\|not_determined, consent_version, platform?, app_version?}`; current choice in `user_ad_consents`, every answer in `user_ad_consent_events` |
 | GET | `/v1/kyc` | user | KYC level and status |
 | POST | `/v1/kyc/phone/send-otp` · `/phone/verify` | user | Phone OTP |
 | POST | `/v1/kyc/payout-accounts` | user | eSewa / Khalti / bank / `paypal_email` / `upi_id` |

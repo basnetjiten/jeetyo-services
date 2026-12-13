@@ -56,7 +56,7 @@ describe('GamesService', () => {
       pagination: { total: 1, hasNextPage: false },
     });
     const out = await service.endSession('u1', 's1', 95);
-    expect(gamesRepo.endSession).toHaveBeenCalledWith('u1', 's1', 95);
+    expect(gamesRepo.endSession).toHaveBeenCalledWith('u1', 's1', 95, 0);
     expect(rewardsRepo.listForUser).toHaveBeenCalledWith('u1', { source: 'game', referenceId: 's1' }, { limit: 1, skip: 0 });
     expect(out.pending_reward).toMatchObject({ id: 'r1', amount: 3 });
   });

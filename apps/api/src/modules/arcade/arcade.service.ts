@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { getKathmanduDate } from '@app/common/constants/economy.constants';
-import { ArcadeRepository } from '@app/data-access';
+import { ArcadeRepository, BonusChancesRepository } from '@app/data-access';
 import {
   buildScratchGrid,
   buildSlotReels,
@@ -42,7 +42,15 @@ export class ArcadeService {
   /** Overridable in tests. */
   rand: Rand = cryptoRand;
 
-  constructor(private readonly repo: ArcadeRepository) {}
+  constructor(
+    private readonly repo: ArcadeRepository,
+    private readonly bonusChances: BonusChancesRepository,
+  ) {}
+
+  /** The daily limit plus extra plays earned with rewarded ads today (the rpc_* functions add them too). */
+  private withBonus<T extends { daily_limit: number }>(rules: T, bonus: number): T & { bonus_chances_today: number } {
+    return { ...rules, daily_limit: rules.daily_limit + bonus, bonus_chances_today: bonus };
+  }
 
   // ── Scratch ───────────────────────────────────────────────────────────────
   private async scratchRules(): Promise<ScratchRules> {
@@ -55,11 +63,13 @@ export class ArcadeService {
   }
 
   async scratchState(userId: string) {
-    const [rules, used, prizes] = await Promise.all([
+    const [base, used, prizes, bonus] = await Promise.all([
       this.scratchRules(),
       this.repo.countToday('scratch_plays', userId, getKathmanduDate()),
       this.repo.getScratchPrizes(),
+      this.bonusChances.grantedToday(userId, 'scratch'),
     ]);
+    const rules = this.withBonus(base, bonus);
     return {
       ...rules,
       plays_today: used,
@@ -117,12 +127,14 @@ export class ArcadeService {
   }
 
   async slotsState(userId: string) {
-    const [rules, used, table, symbols] = await Promise.all([
+    const [base, used, table, symbols, bonus] = await Promise.all([
       this.slotRules(),
       this.repo.countToday('slot_spins', userId, getKathmanduDate()),
       this.repo.getSlotPaytable(),
       this.slotSymbols(),
+      this.bonusChances.grantedToday(userId, 'slots'),
     ]);
+    const rules = this.withBonus(base, bonus);
     return {
       ...rules,
       spins_today: used,
@@ -197,10 +209,12 @@ export class ArcadeService {
   }
 
   async cupsState(userId: string) {
-    const [rules, used] = await Promise.all([
+    const [base, used, bonus] = await Promise.all([
       this.cupsRules(),
       this.repo.countToday('cups_sessions', userId, getKathmanduDate()),
+      this.bonusChances.grantedToday(userId, 'cups'),
     ]);
+    const rules = this.withBonus(base, bonus);
     const { rounds, ...publicRules } = rules;
     return {
       ...publicRules,

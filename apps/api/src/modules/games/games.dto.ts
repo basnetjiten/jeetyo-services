@@ -29,4 +29,11 @@ export class EndGameSessionDto {
   @Min(0)
   @Max(86400)
   duration_seconds!: number;
+
+  @ApiPropertyOptional({ description: 'Ads shown during the session (Fun Zone).', example: 0 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1000)
+  ad_impressions?: number;
 }

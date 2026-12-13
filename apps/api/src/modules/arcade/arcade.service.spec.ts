@@ -3,6 +3,7 @@ import { TicTacToeService } from './tic-tac-toe.service';
 import { followPearl } from './arcade.engine';
 
 describe('ArcadeService', () => {
+  const bonusChances = { grantedToday: jest.fn().mockResolvedValue(0), gameplayState: jest.fn() };
   const repo = {
     getRules: jest.fn(),
     countToday: jest.fn(),
@@ -20,7 +21,9 @@ describe('ArcadeService', () => {
 
   beforeEach(() => {
     jest.resetAllMocks();
-    service = new ArcadeService(repo as any);
+    service = new ArcadeService(repo as any, bonusChances as any);
+    bonusChances.grantedToday.mockResolvedValue(0);
+    bonusChances.gameplayState.mockResolvedValue(null);
     repo.getScratchPrizes.mockResolvedValue([
       { id: 'a', label: 'No match', symbol: 'none', reward_coins: 0, weight: 3, sort_order: 0 },
       { id: 'b', label: '3 Gems', symbol: 'gem', reward_coins: 100, weight: 1, sort_order: 1 },
@@ -54,12 +57,30 @@ describe('ArcadeService', () => {
     expect(state).toMatchObject({
       enabled: true,
       card_cost: 30,
-      daily_limit: 20,
+      daily_limit: 10,
       plays_today: 4,
-      plays_remaining: 16,
+      plays_remaining: 6,
       top_prize: 100,
     });
     expect(repo.countToday).toHaveBeenCalledWith('scratch_plays', 'u1', expect.any(String));
+  });
+
+  it('includes backend-authoritative gameplay eligibility in scratch state', async () => {
+    const gameplay = {
+      game: 'scratch', free_plays_per_day: 10, free_plays_used_today: 10, free_plays_remaining: 0,
+      bonus_chances_granted_today: 0, bonus_plays_used_today: 0, bonus_plays_available: 0,
+      total_plays_limit: 10, plays_used_today: 10, plays_remaining: 0, can_play: false,
+      can_watch_rewarded_ad: true, cooldown_remaining_seconds: 0,
+      next_eligible_at: '2026-12-13T12:08:00.000Z',
+    };
+    repo.getRules.mockResolvedValue({});
+    repo.countToday.mockResolvedValue(10);
+    bonusChances.gameplayState.mockResolvedValue(gameplay);
+
+    const state = await service.scratchState('u1');
+
+    expect(bonusChances.gameplayState).toHaveBeenCalledWith('u1', 'scratch');
+    expect(state).toMatchObject(gameplay);
   });
 
   it('scratch odds publish exact chances and the expected return', async () => {

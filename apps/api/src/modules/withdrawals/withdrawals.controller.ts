@@ -52,7 +52,7 @@ export class WithdrawalsController {
     required: false,
     description: 'Recommended; retries return the same withdrawal',
   })
-  @ApiOperation({ summary: 'Request a withdrawal: coins are LOCKED (not debited) until paid' })
+  @ApiOperation({ summary: 'Request a withdrawal of the whole balance (or coins_amount): coins are LOCKED (not debited) until paid' })
   create(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: RequestWithdrawalDto,
@@ -61,7 +61,7 @@ export class WithdrawalsController {
     return this.withdrawalsService.requestWithdrawal(
       user.id,
       dto.method,
-      dto.coins_amount,
+      dto.withdraw_all || dto.coins_amount == null ? null : dto.coins_amount,
       idempotencyKey,
     );
   }

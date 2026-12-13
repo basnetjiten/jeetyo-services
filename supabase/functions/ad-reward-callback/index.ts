@@ -71,6 +71,11 @@ Deno.serve(async (req: Request): Promise<Response> => {
     // not a streak shield. See migration 20261212130000_rewards_claimed_via_ads.
     const rewardMatch = /^claim:([0-9a-f-]{36})$/i.exec(customData);
     const rewardNonce = rewardMatch && UUID_REGEX.test(rewardMatch[1]) ? rewardMatch[1].toLowerCase() : null;
+    // `chance:<uuid>`: the ad was watched for one extra play of a limited game
+    // (POST /v1/chances/:game/start issued the nonce). See migration
+    // 20261212160000_bonus_chances_via_ads.
+    const chanceMatch = /^chance:([0-9a-f-]{36})$/i.exec(customData);
+    const chanceNonce = chanceMatch && UUID_REGEX.test(chanceMatch[1]) ? chanceMatch[1].toLowerCase() : null;
 
     const candidateUserId = UUID_REGEX.test(userId) ? userId : null;
     let validatedUserId: string | null = null;
@@ -189,7 +194,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     // one when the app never reported the ad. Only called once the user is verified.
     // Never fails the callback: history is secondary to the grant itself.
     const settleClaim = async (status: "granted" | "capped" | "rejected", reason?: string) => {
-      if (!validatedUserId || rewardNonce) return;
+      if (!validatedUserId || rewardNonce || chanceNonce) return;
       const settled = {
         status,
         transaction_id: transactionId || null,
@@ -382,6 +387,59 @@ Deno.serve(async (req: Request): Promise<Response> => {
         transaction_id: transactionId,
         reward_id: reward.id ?? null,
         coins: replayed ? 0 : Number(reward.amount ?? 0),
+        replayed,
+      });
+    }
+
+    if (chanceNonce) {
+      // Bounded by app_config.bonus_chance_rules.max_per_day at start; the
+      // settle is idempotent (one chance per attempt).
+      const { data: granted, error: chanceErr } = await withRetry(() =>
+        adminClient!.rpc("rpc_bonus_chance_settle", {
+          p_user_id: candidateUserId,
+          p_nonce: chanceNonce,
+          p_ad_transaction_id: transactionId,
+          p_ad_network: adNetwork || null,
+        })
+      );
+      if (chanceErr) {
+        if (/^NOT_FOUND/.test(chanceErr.message ?? "")) {
+          return await rejectEvent("NOT_FOUND", "Chance attempt not found.");
+        }
+        throw new AppError(500, "INTERNAL_ERROR", `rpc_bonus_chance_settle() failed: ${chanceErr.message}`);
+      }
+      const replayed = granted?.replayed === true;
+
+      await adminClient
+        .from("postback_events")
+        .update({ status: "credited", payout_coins: 0, updated_at: new Date().toISOString() })
+        .eq("id", eventRow.id);
+
+      await logEdgeEvent(adminClient, {
+        functionName: "ad-reward-callback",
+        level: "info",
+        message: `Extra chance granted for tx ${transactionId}: ${granted?.game ?? "?"}${replayed ? " (replayed)" : ""}`,
+        context: {
+          transaction_id: transactionId,
+          ad_network: adNetwork,
+          ad_unit: adUnit,
+          game: granted?.game ?? null,
+          granted_today: granted?.granted_today ?? null,
+          replayed,
+        },
+        userId: candidateUserId,
+        method: req.method,
+        path: url.pathname,
+        statusCode: 200,
+        requestId,
+      });
+
+      return callbackOk(requestId, {
+        success: true,
+        status: "chance_granted",
+        provider: "admob",
+        transaction_id: transactionId,
+        game: granted?.game ?? null,
         replayed,
       });
     }

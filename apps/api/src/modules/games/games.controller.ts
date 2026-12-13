@@ -45,7 +45,7 @@ export class GamesController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: EndGameSessionDto,
   ) {
-    return this.gamesService.endSession(user.id, id, dto.duration_seconds);
+    return this.gamesService.endSession(user.id, id, dto.duration_seconds, dto.ad_impressions ?? 0);
   }
 
   @Get('videos/sessions')

@@ -247,7 +247,8 @@ export class WithdrawalsRepository extends BaseRepo<WithdrawalRecord> {
   request(params: {
     userId: string;
     method: WithdrawalMethod;
-    coins: number;
+    /** `null` = the whole available balance, read under the wallet lock. */
+    coins: number | null;
     idempotencyKey?: string;
   }): Promise<WithdrawalMutationResult> {
     return this.callRpc<WithdrawalMutationResult>('rpc_withdrawal_request', {

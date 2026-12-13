@@ -44,6 +44,22 @@ export interface PlaytimeSessionRecord {
   created_at: string;
 }
 
+export interface PlaytimeSyncSessionInput {
+  package_name: string;
+  minutes: number;
+  started_at: string;
+  ended_at: string;
+  interaction_count?: number;
+  idle_minutes?: number;
+}
+
+export interface PlaytimeSyncDevice {
+  device_id_hash?: string;
+  platform?: string;
+  is_emulator?: boolean;
+  is_rooted?: boolean;
+}
+
 export interface PlaytimeSummary {
   play_date: string;
   total_minutes_today: number;
@@ -113,6 +129,31 @@ export class PlaytimeRepository extends BaseRepo<PlaytimeConfigRecord> {
   }
 
   // ── User ────────────────────────────────────────────────────────────────────
+  /**
+   * Uploads Android PlayTime sessions (30 syncs/hour). rpc_playtime_sync is
+   * authoritative: it validates every session and credits coins.
+   */
+  async sync(
+    userId: string,
+    input: { source: PlaytimeSource; sessions: PlaytimeSyncSessionInput[]; device: PlaytimeSyncDevice },
+  ): Promise<Record<string, unknown>> {
+    const limit = await this.callRpc<{ allowed?: boolean }>('rpc_check_rate_limit', {
+      p_user_id: userId,
+      p_action: 'playtime_sync_hourly',
+      p_window_seconds: 3600,
+      p_max_count: 30,
+    });
+    if (!limit?.allowed) {
+      throw new AppException(ErrorCode.RATE_LIMITED, 'Too many PlayTime syncs. Try again later.');
+    }
+    return this.callRpc('rpc_playtime_sync', {
+      p_user_id: userId,
+      p_sessions: input.sessions,
+      p_source: input.source,
+      p_device: input.device,
+    });
+  }
+
   summary(userId: string): Promise<PlaytimeSummary> {
     return this.callRpc<PlaytimeSummary>('rpc_playtime_summary', { p_user_id: userId });
   }

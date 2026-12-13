@@ -24,6 +24,14 @@ describe('mapSupabaseError', () => {
     expect(capErr.getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
   });
 
+  it('maps gameplay cooldown errors with server-computed remaining seconds', () => {
+    const err = mapSupabaseError({ message: 'GAME_COOLDOWN_ACTIVE: wait_seconds=245' });
+
+    expect(err.code).toBe('GAME_COOLDOWN_ACTIVE');
+    expect(err.getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
+    expect(err.details).toEqual({ remaining_wait_seconds: 245 });
+  });
+
   it('maps unique constraint code 23505 to DUPLICATE_TX', () => {
     const err = mapSupabaseError({ code: '23505', message: 'duplicate key value' });
     expect(err.code).toBe(ErrorCode.DUPLICATE_TX);

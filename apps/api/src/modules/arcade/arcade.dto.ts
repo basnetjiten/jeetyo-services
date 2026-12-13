@@ -1,14 +1,18 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsInt, IsString, Matches, Max, Min } from 'class-validator';
+import { IsInt, IsOptional, IsString, Matches, Max, Min } from 'class-validator';
 
 export class BetDto {
-  @ApiProperty({ example: 10, description: 'Coins to play with; must be one of the bet options' })
+  @ApiPropertyOptional({
+    example: 0,
+    description: 'Ignored: games are free to play (kept so older app versions still work)',
+  })
+  @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(0)
   @Max(1_000_000)
-  bet!: number;
+  bet?: number;
 }
 
 export class CupPickDto {
@@ -21,12 +25,16 @@ export class CupPickDto {
 }
 
 export class TttStakeDto {
-  @ApiProperty({ example: 10, description: 'Stake each player pays; one of the stake options' })
+  @ApiPropertyOptional({
+    example: 0,
+    description: 'Ignored: matches are free to play (kept so older app versions still work)',
+  })
+  @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(0)
   @Max(1_000_000)
-  stake!: number;
+  stake?: number;
 }
 
 export class TttJoinCodeDto {

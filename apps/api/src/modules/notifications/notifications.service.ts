@@ -1,3 +1,6 @@
+import { MessageEvent } from '@nestjs/common';
+import { defer, EMPTY, from, interval, Observable } from 'rxjs';
+import { catchError, concatMap, startWith } from 'rxjs/operators';
 import { Injectable } from '@nestjs/common';
 import { BasePaginationParams } from '@app/common';
 import { ErrorCode } from '@app/common/enums/error-code.enum';
@@ -51,6 +54,32 @@ export class NotificationsService {
       pagination: page.pagination,
       unread_count: unread,
     };
+  }
+
+  /**
+   * New notifications as SSE events (checked every [intervalMs]). The first
+   * check only records what already exists; later checks emit what is newer.
+   */
+  stream(userId: string, locale: Locale, intervalMs = 5000): Observable<MessageEvent> {
+    return defer(() => {
+      const seen = new Set<string>();
+      let primed = false;
+      return interval(intervalMs).pipe(
+        startWith(0),
+        concatMap(() =>
+          from(this.notificationsRepo.listForUser(userId, { limit: 20, skip: 0 }, false)).pipe(
+            catchError(() => EMPTY),
+          ),
+        ),
+        concatMap((page) => {
+          const fresh = page.data.filter((n) => !seen.has(n.id)).reverse();
+          fresh.forEach((n) => seen.add(n.id));
+          const out = primed ? fresh.map((n) => ({ data: localizeNotification(n, locale) })) : [];
+          primed = true;
+          return from(out);
+        }),
+      );
+    });
   }
 
   async markRead(userId: string, locale: Locale, notificationId: string) {

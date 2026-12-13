@@ -72,7 +72,9 @@ export class IdempotencyInterceptor implements NestInterceptor {
           'A request with this Idempotency-Key is currently in progress.',
         );
       }
-      res.status(existing.status_code || HttpStatus.OK);
+      const replayed = existing.status_code || HttpStatus.OK;
+      // Successful replays are 200 like every other success (see ResponseEnvelopeInterceptor).
+      res.status(replayed >= 200 && replayed < 300 ? HttpStatus.OK : replayed);
       res.setHeader('Idempotent-Replayed', 'true');
       return of(existing.response_body);
     }

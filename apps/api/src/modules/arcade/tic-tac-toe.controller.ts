@@ -31,19 +31,19 @@ export class TicTacToeController {
   @Idempotent()
   @ApiHeader({ name: 'Idempotency-Key', required: false })
   @ApiOperation({
-    summary: 'Pay the stake and join the oldest waiting match of that stake, or open one',
+    summary: 'Join the oldest waiting free match, or open one',
   })
   quickMatch(@CurrentUser() user: AuthenticatedUser, @Body() dto: TttStakeDto) {
-    return this.ttt.quickMatch(user.id, dto.stake);
+    return this.ttt.quickMatch(user.id, dto.stake ?? 0);
   }
 
   @Post('private')
   @HttpCode(HttpStatus.OK)
   @Idempotent()
   @ApiHeader({ name: 'Idempotency-Key', required: false })
-  @ApiOperation({ summary: 'Pay the stake and open a match a friend joins with the invite code' })
+  @ApiOperation({ summary: 'Open a free match a friend joins with the invite code' })
   createPrivate(@CurrentUser() user: AuthenticatedUser, @Body() dto: TttStakeDto) {
-    return this.ttt.createPrivate(user.id, dto.stake);
+    return this.ttt.createPrivate(user.id, dto.stake ?? 0);
   }
 
   @Post('join')
@@ -65,6 +65,16 @@ export class TicTacToeController {
   @ApiOperation({ summary: 'Match state (also settles a missed turn deadline)' })
   get(@CurrentUser() user: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.ttt.get(user.id, id);
+  }
+
+  @Sse('matches/:id/stream')
+  @SkipEnvelope()
+  @ApiOperation({ summary: 'Server-Sent Events: the match each time it changes (opponent moves, result)' })
+  stream(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Observable<MessageEvent> {
+    return this.ttt.stream(user.id, id);
   }
 
   @Post('matches/:id/move')

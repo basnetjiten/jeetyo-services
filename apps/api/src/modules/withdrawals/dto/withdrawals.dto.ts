@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsIn, IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsIn, IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 
 export class WithdrawalOptionsQueryDto {
   @ApiPropertyOptional({
@@ -19,13 +19,23 @@ export class RequestWithdrawalDto {
   @IsIn(['esewa', 'khalti', 'bank', 'paypal', 'upi'])
   method!: 'esewa' | 'khalti' | 'bank' | 'paypal' | 'upi';
 
-  @ApiProperty({
-    example: 5000,
-    description: 'Must be one of the tiers from GET /v1/withdrawals/options',
+  @ApiPropertyOptional({
+    example: true,
+    description: 'Withdraw the whole available balance (read at request time). Default when coins_amount is omitted.',
   })
+  @IsOptional()
+  @IsBoolean()
+  withdraw_all?: boolean;
+
+  @ApiPropertyOptional({
+    example: 5000,
+    description:
+      'Specific amount (older apps). Ignored when withdraw_all is true. Must be at least the smallest tier of the method.',
+  })
+  @IsOptional()
   @IsInt()
   @Min(1)
-  coins_amount!: number;
+  coins_amount?: number;
 }
 
 export class CancelWithdrawalDto {
